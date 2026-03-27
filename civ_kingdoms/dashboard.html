@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Civ Kingdoms — War Room</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0e17; color: #e0e0e0; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; overflow: hidden; }
+
+  .layout { display: grid; grid-template-columns: 260px 1fr 300px; height: 100vh; }
+
+  /* Left */
+  .panel-left { background: #0f1420; border-right: 1px solid #1a2035; overflow-y: auto; display: flex; flex-direction: column; }
+  .brand { padding: 14px 16px; border-bottom: 1px solid #1a2035; flex-shrink: 0; }
+  .brand h1 { font-size: 14px; color: #e94560; letter-spacing: 1.5px; font-weight: 800; }
+  .brand .sub { font-size: 11px; color: #4b5563; margin-top: 3px; }
+  .brand .sub .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #10b981; margin-right: 4px; vertical-align: middle; animation: blink 2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1}50%{opacity:.3} }
+
+  .kingdoms { flex: 1; overflow-y: auto; }
+  .kingdom { padding: 10px 14px; border-bottom: 1px solid #141a2a; transition: background .15s; }
+  .kingdom:hover { background: #141a2a; }
+  .kingdom.thinking { border-left: 3px solid #e94560; background: #1a1a2e; }
+  .k-top { display: flex; justify-content: space-between; align-items: center; }
+  .k-name { font-weight: 700; font-size: 13px; }
+  .k-trait { font-size: 10px; color: #6b7280; background: #1f2937; padding: 1px 6px; border-radius: 3px; }
+  .k-strategy { font-size: 11px; color: #9ca3af; margin-top: 4px; font-style: italic; line-height: 1.3; }
+  .k-stats { display: flex; gap: 10px; margin-top: 5px; font-size: 11px; color: #6b7280; }
+  .k-stats b { color: #d1d5db; }
+  .k-diplo { font-size: 11px; margin-top: 3px; }
+  .war { color: #ef4444; } .friend { color: #10b981; }
+
+  /* Center */
+  .panel-center { display: flex; flex-direction: column; overflow: hidden; }
+  .c-header { padding: 8px 20px; background: #0f1420; border-bottom: 1px solid #1a2035; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .c-header h2 { font-size: 13px; color: #6b7280; font-weight: 600; }
+  .turn-pill { background: #e94560; color: #fff; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+  .filters { display: flex; gap: 4px; margin-left: auto; }
+  .fbtn { background: none; border: 1px solid #1f2937; color: #6b7280; padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; font-family: inherit; transition: all .15s; }
+  .fbtn:hover { border-color: #374151; color: #d1d5db; }
+  .fbtn.on { background: #e94560; color: #fff; border-color: #e94560; }
+
+  .feed { flex: 1; overflow-y: auto; padding: 12px 20px; scroll-behavior: smooth; }
+
+  .turn-divider { font-size: 10px; color: #374151; text-transform: uppercase; letter-spacing: 1.5px; margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 1px solid #1a2035; }
+
+  .card { background: #111827; border-radius: 6px; padding: 10px 12px; margin-bottom: 6px; border-left: 3px solid #374151; }
+  .card.new { animation: slideIn .3s ease; }
+  @keyframes slideIn { from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)} }
+  .card .row1 { display: flex; justify-content: space-between; align-items: center; }
+  .card .who { font-weight: 700; font-size: 12px; }
+  .card .arrow { color: #6b7280; font-weight: 400; }
+  .card .tag { font-size: 9px; padding: 2px 6px; border-radius: 3px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; }
+  .t-chat{background:#1e3a5f;color:#60a5fa}.t-war{background:#5f1e1e;color:#f87171}.t-peace{background:#1e5f3a;color:#34d399}
+  .t-diplo{background:#3a1e5f;color:#a78bfa}.t-dev{background:#1e3a1e;color:#86efac}.t-lux{background:#5f5f1e;color:#fbbf24}
+  .card .quote { margin-top: 5px; font-style: italic; color: #d1d5db; line-height: 1.45; padding-left: 8px; border-left: 2px solid #2a2a3e; font-size: 13px; }
+  .card .reason { margin-top: 4px; font-size: 11px; color: #6b7280; }
+  .card .dev { margin-top: 4px; font-size: 12px; color: #86efac; }
+  .card .dev .lbl { color: #4b5563; }
+
+  /* Right */
+  .panel-right { background: #0f1420; border-left: 1px solid #1a2035; display: flex; flex-direction: column; }
+  .tabs { display: flex; border-bottom: 1px solid #1a2035; flex-shrink: 0; }
+  .tab { flex:1; padding: 8px; text-align: center; font-size: 11px; color: #6b7280; cursor: pointer; border-bottom: 2px solid transparent; transition: all .15s; text-transform: uppercase; letter-spacing: .5px; }
+  .tab.on { color: #e94560; border-bottom-color: #e94560; }
+  .r-panel { flex: 1; overflow-y: auto; padding: 10px 12px; }
+  .r-panel.hide { display: none; }
+
+  .msg { margin-bottom: 10px; }
+  .msg .from { font-size: 11px; font-weight: 700; }
+  .msg .to { font-size: 10px; color: #6b7280; }
+  .msg .body { font-size: 12px; color: #d1d5db; line-height: 1.4; margin-top: 2px; }
+  .msg .when { font-size: 10px; color: #374151; margin-top: 1px; }
+
+  .log { font-family: 'Courier New', monospace; font-size: 11px; }
+  .log div { margin-bottom: 1px; white-space: pre-wrap; color: #6b7280; }
+  .log .l-act { color: #86efac; } .log .l-war { color: #f87171; } .log .l-dip { color: #a78bfa; } .log .l-chat { color: #60a5fa; }
+
+  /* Civ colors */
+  .c-France{color:#60a5fa}.c-Babylon{color:#a78bfa}.c-The-Maya{color:#34d399}.c-Colombo{color:#fbbf24}
+  .c-The-Netherlands{color:#fb923c}.c-Rome{color:#f87171}.c-Egypt{color:#e879f9}.c-Greece{color:#22d3ee}
+  .c-Mongolia{color:#f97316}.c-Aztecs{color:#a3e635}.c-China{color:#fda4af}
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="panel-left">
+    <div class="brand">
+      <h1>CIV KINGDOMS</h1>
+      <div class="sub"><span class="dot"></span> <span id="statusText">Waiting for game...</span></div>
+    </div>
+    <div class="kingdoms" id="kingdoms"></div>
+  </div>
+
+  <div class="panel-center">
+    <div class="c-header">
+      <h2>Decision Feed</h2>
+      <span id="turnPill" class="turn-pill">—</span>
+      <div class="filters">
+        <button class="fbtn on" onclick="setF('all',this)">All</button>
+        <button class="fbtn" onclick="setF('chat',this)">Chat</button>
+        <button class="fbtn" onclick="setF('diplo',this)">Diplo</button>
+        <button class="fbtn" onclick="setF('dev',this)">Dev</button>
+        <button class="fbtn" onclick="setF('war',this)">War</button>
+      </div>
+    </div>
+    <div class="feed" id="feed"></div>
+  </div>
+
+  <div class="panel-right">
+    <div class="tabs">
+      <div class="tab on" onclick="setTab('chat',this)">Chat</div>
+      <div class="tab" onclick="setTab('log',this)">Console</div>
+    </div>
+    <div id="chatPane" class="r-panel"></div>
+    <div id="logPane" class="r-panel log hide"></div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let filter = 'all';
+let prevHash = '';
+let prevGameHash = '';
+
+function cn(n){ return 'c-'+n.replace(/\s+/g,'-'); }
+
+function tagFor(t){
+  t = (t||'').toUpperCase();
+  if(t.includes('CHAT')) return ['t-chat','CHAT'];
+  if(t==='DECLARE_WAR'||t==='COMMON_ENEMY') return ['t-war','WAR'];
+  if(t==='SEEK_PEACE') return ['t-peace','PEACE'];
+  if(t==='DEVELOPMENT') return ['t-dev','DEV'];
+  if(t==='BUY_LUXURY') return ['t-lux','TRADE'];
+  if(['RESEARCH_AGREEMENT','FORM_ALLY','MUTUAL_DEFENSE','OPEN_BORDERS'].includes(t)) return ['t-diplo','DIPLO'];
+  return ['t-chat', t.replace('_',' ')];
+}
+
+function matches(d){
+  if(filter==='all') return true;
+  const t=(d.type||'').toUpperCase();
+  if(filter==='chat') return t.includes('CHAT');
+  if(filter==='war') return t==='DECLARE_WAR'||t==='COMMON_ENEMY';
+  if(filter==='diplo') return ['RESEARCH_AGREEMENT','FORM_ALLY','MUTUAL_DEFENSE','SEEK_PEACE','BUY_LUXURY','OPEN_BORDERS'].includes(t);
+  if(filter==='dev') return t==='DEVELOPMENT';
+  return true;
+}
+
+function setF(f,el){ filter=f; document.querySelectorAll('.fbtn').forEach(b=>b.classList.remove('on')); el.classList.add('on'); renderFeed(); }
+function setTab(t,el){ document.querySelectorAll('.tab').forEach(b=>b.classList.remove('on')); el.classList.add('on'); document.getElementById('chatPane').classList.toggle('hide',t!=='chat'); document.getElementById('logPane').classList.toggle('hide',t!=='log'); }
+
+let decisions = [];
+let game = null;
+
+function renderKingdoms(){
+  if(!game||!game.civilizations) return;
+  const el = document.getElementById('kingdoms');
+  const html = game.civilizations.map(c=>{
+    const wars = (c.at_war_with||[]).map(w=>`<span class="war">⚔ ${w}</span>`).join(' ');
+    const friends = (c.friends||[]).map(f=>`<span class="friend">♥ ${f}</span>`).join(' ');
+    const strat = c.strategy ? `<div class="k-strategy">"${c.strategy}"</div>` : '';
+    return `<div class="kingdom">
+      <div class="k-top"><span class="k-name ${cn(c.name)}">${c.name}</span><span class="k-trait">${c.personality||'player'}</span></div>
+      ${strat}
+      <div class="k-stats">⚔ <b>${c.army||0}</b> ⚙ <b>${c.tech||0}</b> ★ <b>${c.overall||0}</b> 🏙 <b>${c.cities||0}</b></div>
+      ${wars||friends?`<div class="k-diplo">${wars} ${friends}</div>`:''}
+    </div>`;
+  }).join('');
+
+  const h = hash(html);
+  if(h !== prevGameHash){ el.innerHTML = html; prevGameHash = h; }
+}
+
+function renderFeed(){
+  const el = document.getElementById('feed');
+  const filtered = decisions.filter(matches);
+
+  // Group by turn
+  const byTurn = {};
+  filtered.forEach(d=>{ const t=d.turn||0; (byTurn[t]=byTurn[t]||[]).push(d); });
+  const turns = Object.keys(byTurn).sort((a,b)=>b-a);
+
+  const html = turns.map(turn=>{
+    const evts = byTurn[turn];
+    return `<div class="turn-divider">Turn ${turn}</div>` + evts.map(d=>{
+      const t = (d.type||'').toUpperCase();
+      const [tc,tl] = tagFor(t);
+      const target = d.target && d.target!=='all' ? ` <span class="arrow">→ ${d.target}</span>` : '';
+      let body = '';
+      if(t==='DEVELOPMENT'){
+        if(d.tech) body += `<div class="dev"><span class="lbl">Research:</span> ${d.tech}</div>`;
+        if(d.production && Object.keys(d.production).length) body += `<div class="dev"><span class="lbl">Build:</span> ${Object.entries(d.production).map(([c,p])=>`${c} → ${p}`).join(', ')}</div>`;
+        if(d.reasoning) body += `<div class="reason">${d.reasoning}</div>`;
+      } else {
+        if(d.dialogue) body += `<div class="quote">${d.dialogue}</div>`;
+        if(d.reason) body += `<div class="reason">${d.reason}</div>`;
+      }
+      return `<div class="card"><div class="row1"><div><span class="who ${cn(d.civ)}">${d.civ}</span>${target}</div><span class="tag ${tc}">${tl}</span></div>${body}</div>`;
+    }).join('');
+  }).join('');
+
+  const h = hash(html);
+  if(h !== prevHash){ el.innerHTML = html; prevHash = h; }
+}
+
+function renderChat(){
+  const el = document.getElementById('chatPane');
+  const chats = decisions.filter(d=>{
+    const t=(d.type||'').toUpperCase();
+    return d.dialogue && (t.includes('CHAT')||t==='DECLARE_WAR'||t==='SEEK_PEACE'||t==='RESEARCH_AGREEMENT'||t==='FORM_ALLY'||t==='MUTUAL_DEFENSE');
+  });
+
+  if(!chats.length){ el.innerHTML='<div style="padding:20px;color:#374151;text-align:center">No messages yet.<br>Play a turn!</div>'; return; }
+
+  el.innerHTML = chats.slice(-30).reverse().map(d=>{
+    const target = d.target && d.target!=='all' ? `→ ${d.target}` : '→ all';
+    return `<div class="msg"><div class="from ${cn(d.civ)}">${d.civ} <span class="to">${target}</span></div><div class="body">${d.dialogue}</div><div class="when">Turn ${d.turn}</div></div>`;
+  }).join('');
+}
+
+function renderLog(){
+  const el = document.getElementById('logPane');
+  el.innerHTML = decisions.slice(-40).reverse().map(d=>{
+    const t=(d.type||'').toUpperCase();
+    let cls = t.includes('CHAT')?'l-chat':t==='DECLARE_WAR'?'l-war':t==='DEVELOPMENT'?'l-act':'l-dip';
+    let txt = `[T${d.turn}] ${d.civ}: ${t}`;
+    if(d.target) txt += ` → ${d.target}`;
+    if(d.tech) txt += ` | ${d.tech}`;
+    if(d.dialogue) txt += `\n  "${d.dialogue.slice(0,100)}"`;
+    return `<div class="${cls}">${txt}</div>`;
+  }).join('');
+}
+
+function hash(s){ let h=0; for(let i=0;i<s.length;i++){h=((h<<5)-h)+s.charCodeAt(i);h|=0;} return h; }
+
+async function poll(){
+  try {
+    const [dr, gr] = await Promise.all([fetch(`${API}/api/decisions`), fetch(`${API}/api/games`)]);
+    const dd = await dr.json();
+    const gg = await gr.json();
+    decisions = dd.decisions || [];
+
+    if(gg.games && gg.games.length){
+      const r = await fetch(`${API}/api/game/${gg.games[0]}`);
+      game = await r.json();
+      document.getElementById('turnPill').textContent = `Turn ${game.turn||0}`;
+      document.getElementById('statusText').textContent = `Turn ${game.turn||0} · ${game.civilizations?.length||0} civs`;
+    }
+
+    renderKingdoms();
+    renderFeed();
+    renderChat();
+    renderLog();
+  } catch(e){ document.getElementById('statusText').textContent = 'Disconnected'; }
+}
+
+setInterval(poll, 3000);
+poll();
+</script>
+</body>
+</html>

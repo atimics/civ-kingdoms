@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.egg-info/
+game_files/
+*.jar
+.env
+hs_err_pid*.log
+SaveFiles/
+MultiplayerGames/
+GameSettings.json
+*.pyc
+dist/
+build/
