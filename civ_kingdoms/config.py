@@ -1,4 +1,5 @@
 """Configuration for civ-kingdoms."""
+from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
@@ -28,6 +29,13 @@ class Config:
     model: str = field(default_factory=lambda: os.environ.get(
         "CIV_MODEL", "google/gemini-3.1-flash-lite-preview"
     ))
+    # Tiered models for cost optimization
+    model_routine: str = field(default_factory=lambda: os.environ.get(
+        "CIV_MODEL_ROUTINE", ""  # Cheap model for periodic reviews / quiet turns
+    ))
+    model_critical: str = field(default_factory=lambda: os.environ.get(
+        "CIV_MODEL_CRITICAL", ""  # Smart model for wars, betrayals, major events
+    ))
 
     # Unciv server
     server_host: str = "127.0.0.1"
@@ -38,6 +46,10 @@ class Config:
     poll_interval: float = 2.0  # seconds between checking for turn changes
     max_skills_per_turn: int = 3
     skill_cooldown_turns: int = 15
+    memory_dir: str = "./civ_memory"  # Persistent memory storage
+
+    # Human-vs-AI mode
+    human_mode: bool = False  # Enhanced notifications, pacing, cost awareness
 
     # Java / Unciv JAR
     unciv_jar_path: str = ""

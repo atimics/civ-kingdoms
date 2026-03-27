@@ -2,6 +2,7 @@
 
 Compares two GameState snapshots and emits events that should trigger AI responses.
 """
+from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any

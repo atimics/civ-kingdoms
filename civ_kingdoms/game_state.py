@@ -1,4 +1,5 @@
 """Parse Unciv save files and extract game state for LLM consumption."""
+from __future__ import annotations
 
 import base64
 import gzip

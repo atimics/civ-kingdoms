@@ -11,3 +11,4 @@ GameSettings.json
 *.pyc
 dist/
 build/
+civ_memory/

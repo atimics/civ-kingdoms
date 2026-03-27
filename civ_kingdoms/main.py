@@ -31,10 +31,14 @@ def main():
     parser.add_argument("--port", type=int, default=8080, help="Server port (default: 8080)")
     parser.add_argument("--host", type=str, default="127.0.0.1", help="Server host")
     parser.add_argument("--model", type=str, default="", help="LLM model (default: anthropic/claude-sonnet-4)")
+    parser.add_argument("--model-routine", type=str, default="", help="Cheap model for routine/quiet turns")
+    parser.add_argument("--model-critical", type=str, default="", help="Smart model for wars/crises")
     parser.add_argument("--game-dir", type=str, default="./game_files", help="Game files directory")
     parser.add_argument("--unciv-jar", type=str, default="", help="Path to modified Unciv.jar for game logic")
     parser.add_argument("--api-key", type=str, default="", help="OpenRouter API key (or set GOV_LLM_API_KEY)")
     parser.add_argument("--api-base", type=str, default="", help="API base URL (default: OpenRouter)")
+    parser.add_argument("--memory-dir", type=str, default="./civ_memory", help="Directory for persistent AI memory")
+    parser.add_argument("--human-mode", action="store_true", help="Enhanced mode for playing against AI civs")
     args = parser.parse_args()
 
     print(BANNER)
@@ -45,7 +49,13 @@ def main():
     config.server_port = args.port
     if args.model:
         config.model = args.model
+    if args.model_routine:
+        config.model_routine = args.model_routine
+    if args.model_critical:
+        config.model_critical = args.model_critical
     config.game_files_dir = args.game_dir
+    config.memory_dir = args.memory_dir
+    config.human_mode = args.human_mode
     if args.api_key:
         config.api_key = args.api_key
     if args.api_base:
@@ -103,6 +113,29 @@ def main():
                 for c in config.ai_civs
             ]
         }
+
+    if config.human_mode:
+        @app.get("/api/threat-assessment")
+        async def threat_assessment():
+            """What do the AIs think of the human player?"""
+            assessments = []
+            for civ_name, brain in controller.brains.items():
+                # Check if this AI has a relationship memory with the human
+                for rel_key, rel in brain.memory.relationships.items():
+                    # The human player won't be in brains dict
+                    if rel_key not in controller.brains:
+                        assessments.append({
+                            "civ": brain.civ_config.name,
+                            "personality": brain.civ_config.trait_type,
+                            "target": rel.civ_name,
+                            "trust": rel.trust,
+                            "wars_fought": rel.wars_fought,
+                            "moments": rel.moments[-5:],
+                            "strategy": brain.last_strategy,
+                        })
+            return {"assessments": assessments}
+
+        logger.info(f"  GET /api/threat-assessment — What AIs think of you")
 
     logger.info(f"\nServer starting on http://{config.server_host}:{config.server_port}")
     logger.info(f"Set this as your multiplayer server URL in Unciv!")

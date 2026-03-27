@@ -6,6 +6,7 @@ Uses CivAgent's modified Unciv.jar to:
 - Simulate game turns forward
 - Apply diplomatic decisions
 """
+from __future__ import annotations
 
 import json
 import os

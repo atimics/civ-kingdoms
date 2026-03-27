@@ -1,5 +1,7 @@
 """LLM-powered AI brain for Civilization decisions. Uses OpenRouter."""
+from __future__ import annotations
 
+import hashlib
 import json
 import time
 from typing import Any
@@ -9,6 +11,11 @@ from loguru import logger
 
 from .config import CivConfig, Config
 from .game_state import GameState, format_game_state_for_llm
+from .memory import CivMemory
+
+# Event types that warrant the critical (expensive) model
+CRITICAL_EVENTS = {"war_declared", "civ_defeated", "city_lost", "power_surge"}
+ROUTINE_EVENTS = {"periodic_review"}
 
 
 SYSTEM_PROMPT = """You are playing Civilization V (Unciv) as **{civ_name}**. You are a real player — not an AI.
@@ -58,6 +65,7 @@ Choose up to {max_skills} actions:
 - **RESEARCH_AGREEMENT** target="CivName": Requires friendly relations
 - **FORM_ALLY** target="CivName": Requires excellent relations
 - **MUTUAL_DEFENSE** target="CivName": Requires trust + shared threats
+- **PRIORITIZE_UNIT** target="UnitName": Rush-build a specific unit (e.g., "Warrior", "Settler", "Archer")
 
 ### Part 2: DEVELOPMENT (research + production)
 {dev_context}
@@ -86,7 +94,7 @@ Respond with a single JSON object:
 class AIBrain:
     """LLM-powered AI decision maker for a single civilization."""
 
-    def __init__(self, config: Config, civ_config: CivConfig):
+    def __init__(self, config: Config, civ_config: CivConfig, persist_dir: str | None = None):
         self.config = config
         self.civ_config = civ_config
         self.model = config.model
@@ -95,6 +103,10 @@ class AIBrain:
         self.last_turn_acted: int = -1  # Track when this AI last had a policy session
         # Inbox: events that happened since this AI's last turn
         self.inbox: list[str] = []
+        # Persistent memory
+        self.memory = CivMemory(civ_config.name, persist_dir=persist_dir)
+        # State hash for deduplication
+        self._last_state_hash: str = ""
 
     def add_to_inbox(self, event: str):
         """Add an event to this brain's inbox (cleared after each policy session)."""
@@ -111,8 +123,9 @@ class AIBrain:
             trait_tone=self.civ_config.trait_tone,
         )
 
-    def _call_llm(self, prompt: str, expect_json: bool = True) -> Any:
+    def _call_llm(self, prompt: str, expect_json: bool = True, model: str | None = None) -> Any:
         """Make an OpenRouter API call with retry on rate limits."""
+        use_model = model or self.model
         text = ""
         for attempt in range(4):
             try:
@@ -126,7 +139,7 @@ class AIBrain:
                             "X-Title": "Civ Kingdoms",
                         },
                         json={
-                            "model": self.model,
+                            "model": use_model,
                             "max_tokens": 2048,
                             "messages": [
                                 {"role": "system", "content": self._system_prompt()},
@@ -169,14 +182,48 @@ class AIBrain:
             logger.error(f"Raw response: {text[:500]}")
             return {} if expect_json else text
 
+    def select_model(self, event_types: list[str] | None = None) -> str:
+        """Pick model tier based on event importance."""
+        event_types = event_types or []
+        if any(e in CRITICAL_EVENTS for e in event_types) and self.config.model_critical:
+            logger.info(f"[{self.civ_config.name}] Using CRITICAL model for: {event_types}")
+            return self.config.model_critical
+        if all(e in ROUTINE_EVENTS for e in event_types) and event_types and self.config.model_routine:
+            logger.info(f"[{self.civ_config.name}] Using ROUTINE model for: {event_types}")
+            return self.config.model_routine
+        return self.model
+
+    def _state_hash(self, context: dict) -> str:
+        """Hash key game state fields to detect meaningful changes."""
+        key_data = json.dumps({
+            "cities": len(context.get("cities", [])),
+            "war_civs": sorted(context.get("war_civs", [])),
+            "friend_civs": sorted(context.get("friend_civs", [])),
+            "army": int(context.get("strength", {}).get("army", 0)),
+            "tech": int(context.get("strength", {}).get("tech", 0)),
+        }, sort_keys=True)
+        return hashlib.md5(key_data.encode()).hexdigest()[:12]
+
     def make_policy(self, game_state: GameState,
                     available_techs: list[str],
                     city_productions: dict[str, list[str]],
-                    recent_decisions: list[dict]) -> dict:
+                    recent_decisions: list[dict],
+                    event_types: list[str] | None = None) -> dict:
         """Single combined LLM call for all decisions this turn."""
         context = format_game_state_for_llm(game_state, self.civ_config.name)
         if not context:
             return {}
+
+        # Skip if state hasn't meaningfully changed (only for routine events)
+        event_types = event_types or []
+        state_hash = self._state_hash(context)
+        if (all(e in ROUTINE_EVENTS for e in event_types)
+                and event_types
+                and state_hash == self._last_state_hash
+                and not self.inbox):
+            logger.info(f"[{self.civ_config.name}] Skipping — no meaningful state change")
+            return {}
+        self._last_state_hash = state_hash
 
         # World state: other civs
         world_lines = []
@@ -297,7 +344,14 @@ class AIBrain:
         if cooldown_lines:
             prompt += "\n\nDiplomatic cooldowns (cannot reuse):\n" + "\n".join(cooldown_lines)
 
-        result = self._call_llm(prompt, expect_json=True)
+        # Inject persistent memory
+        memory_context = self.memory.format_for_prompt()
+        if memory_context:
+            prompt += "\n\n" + memory_context
+
+        # Select model based on event importance
+        model_override = self.select_model(event_types)
+        result = self._call_llm(prompt, expect_json=True, model=model_override)
         if not isinstance(result, dict):
             return {}
 
@@ -305,6 +359,12 @@ class AIBrain:
         strategy = result.get("strategy_note", "")
         if strategy:
             self.last_strategy = strategy
+            self.memory.record_strategy(game_state.turn, strategy)
+
+        # Update strength peaks
+        if context:
+            s = context["strength"]
+            self.memory.update_strength(s["army"], s["tech"], s["overall"])
 
         # Record diplomatic cooldowns
         for action in result.get("actions", []):

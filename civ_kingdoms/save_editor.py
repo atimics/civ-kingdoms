@@ -3,6 +3,7 @@
 All functions take a save_data dict and return the modified dict.
 Ported from CivAgent's civsim/utils.py with simplifications.
 """
+from __future__ import annotations
 
 import base64
 import gzip
@@ -267,7 +268,60 @@ def apply_skill(save_data: dict, civ_name: str, skill: dict) -> dict:
         save_data = research_agreement(save_data, civ_name, target)
         save_data = defensive_pact(save_data, civ_name, target)
         return save_data
+    elif skill_type == "PRIORITIZE_UNIT" and target:
+        # Move a unit type to the front of production queues
+        # target = unit name, we find the best city to build it
+        return prioritize_unit(save_data, civ_name, target)
     # CHAT, CHAT_TO_ALL, BUY_LUXURY — no save edit needed (logged only)
+    return save_data
+
+
+def set_tile_improvement(save_data: dict, civ_name: str, city_name: str, tile_pos: dict, improvement: str) -> dict:
+    """Queue a tile improvement for a worker in a city's territory.
+
+    tile_pos should be {"x": int, "y": int} or we pick the best unimproved tile.
+    """
+    ind = get_civ_index(save_data, civ_name)
+    if ind is None:
+        return save_data
+
+    # Find the tile in the map and set its improvement
+    tile_map = save_data.get("tileMap", {}).get("tileList", [])
+    for tile in tile_map:
+        pos = tile.get("position", {})
+        if pos.get("x") == tile_pos.get("x") and pos.get("y") == tile_pos.get("y"):
+            tile["improvement"] = improvement
+            logger.info(f"[{civ_name}] Set tile improvement at ({pos['x']},{pos['y']}): {improvement}")
+            return save_data
+
+    logger.warning(f"[{civ_name}] Tile not found at position {tile_pos}")
+    return save_data
+
+
+def prioritize_unit(save_data: dict, civ_name: str, unit_name: str) -> dict:
+    """Set the highest-production city to build a specific unit."""
+    ind = get_civ_index(save_data, civ_name)
+    if ind is None:
+        return save_data
+
+    cities = save_data["civilizations"][ind].get("cities", [])
+    if not cities:
+        return save_data
+
+    # Pick city with highest production
+    best_city = max(cities, key=lambda c: c.get("cityConstructions", {}).get("productionOverflow", 0))
+    city_name = best_city.get("name", "")
+    constructions = best_city.setdefault("cityConstructions", {})
+    queue = constructions.get("constructionQueue", [])
+
+    # Don't interrupt if already building this unit
+    if queue and queue[0] == unit_name:
+        return save_data
+
+    # Insert at front of queue
+    constructions["constructionQueue"] = [unit_name] + [q for q in queue if q != unit_name]
+    constructions["currentConstructionFromQueue"] = unit_name
+    logger.info(f"[{civ_name}] {city_name} now prioritizing: {unit_name}")
     return save_data
 
 

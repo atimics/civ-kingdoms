@@ -1,4 +1,5 @@
 """Unciv multiplayer file server with WebSocket chat for AI messages."""
+from __future__ import annotations
 
 import asyncio
 import json
